@@ -16,7 +16,7 @@ uv run csvToRDF.py mvdb/mvdb_config.json --output build/mvdb.xml --pid o:depcha.
 
 Options:
 
-- `--out-dir DIR` writes `<OUTPUT-FILE-NAME>.xml` into `DIR`, the current directory by default. The generated files committed in this folder are earlier outputs, the Washington ones identical to the copies under `Collections/Washington/rdf`, so write new output elsewhere and compare before replacing them.
+- `--out-dir DIR` writes `<OUTPUT-FILE-NAME>.xml` into `DIR`, the current directory by default. The current Washington RDF is under `Collections/Washington/rdf`, so write new output elsewhere and compare before replacing it.
 - `--output FILE` sets the output file of a single config.
 - `--csv FILE`, `--pid PID` and `--context PID` replace `FILENAME`, `PID` and `CONTEXT` of a single config.
 - `--base-url URL` replaces `BASE_URL`, default `https://gams.uni-graz.at/`.
