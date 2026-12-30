@@ -16,7 +16,7 @@ uv run csvToRDF.py mvdb/mvdb_config.json --output build/mvdb.xml --pid o:depcha.
 
 Options:
 
-- `--out-dir DIR` writes `<OUTPUT-FILE-NAME>.xml` into `DIR`, the current directory by default. The generated files committed in this folder are earlier outputs, the Washington ones identical to the copies under `Collections/Washington/rdf`, so write new output elsewhere and compare before replacing them.
+- `--out-dir DIR` writes `<OUTPUT-FILE-NAME>.xml` into `DIR`, the current directory by default. The generated files committed in this folder are earlier outputs, the Washington ones the faulty state of 2022. The current ones stand under `Collections/Washington/rdf`, so write new output elsewhere and compare before replacing them.
 - `--output FILE` sets the output file of a single config.
 - `--csv FILE`, `--pid PID` and `--context PID` replace `FILENAME`, `PID` and `CONTEXT` of a single config.
 - `--base-url URL` replaces `BASE_URL`, default `https://gams.uni-graz.at/`.
@@ -36,6 +36,7 @@ One JSON file per data object. The CSV path is resolved relative to the config f
 | `OUTPUT-FILE-NAME` | yes, unless `--output` | output name without `.xml` |
 | `BK_CURRENCY.currency` | yes | list of units with `id`, `unit` and optionally `conversion` with `convertsTo` and `formula` (`$BaseUnit / <number>`). The first unit is the main currency. The n-th `BK_MONEY` column holds the unit with id `"n"`. |
 | `depcha_accountHolder_label`, `depcha_accountHolder_id` | yes | account holder, IRI `<CONTEXT>#<id>` |
+| `HOLDER_ACCOUNTS` | no | names in `BK_ECONOMIC_UNIT` that are accounts of the account holder's own money, `Cash` for the Washington ledgers |
 | `TOTAL_MARKER` | no | text in `BK_ENTRY` that marks a total row, `[Total]` for the Washington ledgers |
 | `SKIP_ENTRY_MARKERS` | no | texts in `BK_ENTRY` that mark rows which are not transactions, such as carry-overs |
 | `DEPCHA_DATASET_DC_METADATA` | no | `title`, `creator`, `date`, `contributor`, `language`, `source`, `subject` as Dublin Core statements of the dataset. When present, the project-level relation, publisher and rights statements are added. |
@@ -49,7 +50,7 @@ Header names are normalised to lower case, spaces become underscores and bracket
 - `BK_ID` replaces the row number in the IRI (`<PID>#T<id>`). Rows with the same id form one transaction.
 - `BK_WHEN` becomes `bk:when` at the precision the text gives, `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. A date without an explicit four-digit year is reported and left out.
 - `BK_MONEY` columns, in order, become `bk:Money` with `bk:quantity` and `bk:unit` inside one `bk:Transfer` (`<IRI>TM`). A comma is read as decimal separator, `1 1/2` as a fraction.
-- `BK_DEBIT_CREDIT` containing "debit" or "credit" becomes `bk:debit` or `bk:credit`. With `BK_ECONOMIC_UNIT`, a debit is a transfer from the named agent to the account holder and a credit the reverse.
+- `BK_DEBIT_CREDIT` containing "debit" or "credit" becomes `bk:debit` or `bk:credit`. With `BK_ECONOMIC_UNIT`, a debit is a transfer from the account holder to the named agent and a credit the reverse, because the debit side of an account lists what the account receives. In an account named in `HOLDER_ACCOUNTS` the holder receives the debit and gives the credit.
 - `BK_ECONOMIC_UNIT` names the counterparty. Each distinct name becomes a `bk:EconomicAgent` with IRI `<PID>#<name without spaces, commas, brackets and characters not allowed in IRIs>`.
 - `BK_WHAT` columns with `BK_QUANTITY` become `bk:Measurable` with `bk:what` and `bk:quantity`, used by mvdb.
 

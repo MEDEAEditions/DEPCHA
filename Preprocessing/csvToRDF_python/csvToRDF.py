@@ -29,6 +29,10 @@ Design decisions
     - Resource IRIs of transactions, transfers, amounts, dataset and aggregations
       are kept from the 2022 script, so a re-ingest keeps their identity. Agent
       IRIs are <PID>#<fragment>; the 2022 script omitted the "#".
+    - The debit side of an account lists what the account receives. In the account of
+      a person or a good that is value the account holder gives, in an account of the
+      holder's own money (HOLDER_ACCOUNTS, "Cash" for Washington) value the holder
+      receives. Until 2026-12-30 every account was read like the holder's own.
     - Literal escaping (quotes in entries and labels) is kept as in the 2022
       script, because removing it is an open decision for model 1.2
       (ZIMLAB depcha knowledge/specification.md, Open decisions).
@@ -122,6 +126,7 @@ class Config:
     dc_metadata: dict[str, str]
     total_marker: str | None
     skip_markers: tuple[str, ...]
+    holder_accounts: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -265,6 +270,7 @@ def load_config(path: Path, overrides: argparse.Namespace | None = None) -> Conf
         dc_metadata={k: str(metadata[k]) for k in DC_METADATA_KEYS if metadata.get(k)},
         total_marker=data.get("TOTAL_MARKER") or None,
         skip_markers=tuple(data.get("SKIP_ENTRY_MARKERS") or ()),
+        holder_accounts=frozenset(data.get("HOLDER_ACCOUNTS") or ()),
     )
 
 
@@ -595,18 +601,18 @@ def build_graph(config: Config, table: Table, report: Report) -> Graph:
             g.add((transfer, BK.credit, Literal(raw_direction)))
         agent_name = _cell(cells, cols.agent)
         agent = agents.get(agent_name) if agent_name is not None else None
-        if agent is not None and direction == "debit":
-            g.add((transfer, BK.to, holder))
-            g.add((transfer, BK["from"], agent))
-        elif agent is not None and direction == "credit":
-            g.add((transfer, BK.to, agent))
-            g.add((transfer, BK["from"], holder))
+        # A debit is received by the account, a credit given by it. The holder's own
+        # accounts receive for the holder.
+        received = (direction == "debit") == (agent_name in config.holder_accounts)
+        if agent is not None and direction is not None:
+            g.add((transfer, BK.to, holder if received else agent))
+            g.add((transfer, BK["from"], agent if received else holder))
 
         # As in depcha-TORDF.xsl, a transfer to the account holder is revenue and one
         # from the account holder an expense; totals and undated transactions do not count.
         if is_total or when is None or agent is None or direction is None:
             continue
-        sums = revenue if direction == "debit" else expenses
+        sums = revenue if received else expenses
         for currency, value in amounts:
             converted = _convert(currency, value, main)
             if converted is not None:

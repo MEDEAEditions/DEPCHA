@@ -12,6 +12,7 @@ Run with: uv run test_csvToRDF.py
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -115,6 +116,40 @@ def test_aggregations_follow_transfers_to_and_from_holder(
         for side in ("revenue", "expenses"):
             stated = float(graph.value(aggregation, DEPCHA[side]))
             assert stated == pytest.approx(sums.get((year, side), 0.0)), (year, side)
+
+
+def test_direction_depends_on_the_kind_of_account(tmp_path: Path) -> None:
+    """Three rows of Washington's ledgers: money lent, money paid from and into the cash account."""
+    (tmp_path / "t.csv").write_text(
+        "BK_DEBIT_CREDIT,BK_WHEN,BK_ECONOMIC_UNIT,BK_MONEY,BK_ENTRY\n"
+        'Debit,25 August 1750,"Washington, Lawrence",1,To Cash lent you in Frederick\n'
+        "Credit,17 December 1773,Cash,2,By Cash paid Mrs Margaret Manley\n"
+        "Debit,21 March 1772,Cash,3,To Cash of Colonel Lewis Burwell\n",
+        encoding="utf-8",
+    )
+    settings = json.loads(
+        (HERE / "gwfp" / "csvToRDF_config__Ledger_A.json").read_text("utf-8")
+    )
+    settings["FILENAME"] = "t.csv"
+    (tmp_path / "t.json").write_text(json.dumps(settings), encoding="utf-8")
+    config = csvToRDF.load_config(tmp_path / "t.json")
+    graph = csvToRDF.build_graph(
+        config, csvToRDF.read_table(config.csv_path), csvToRDF.Report(config="t")
+    )
+    parties = [
+        tuple(
+            str(
+                graph.value(URIRef(f"{config.base_url}{config.pid}#T{n}TM"), BK[p])
+            ).split("#")[-1]
+            for p in ("from", "to")
+        )
+        for n in range(3)
+    ]
+    assert parties == [
+        ("GeorgeWashington", "WashingtonLawrence"),
+        ("GeorgeWashington", "Cash"),
+        ("Cash", "GeorgeWashington"),
+    ]
 
 
 @pytest.mark.parametrize(
