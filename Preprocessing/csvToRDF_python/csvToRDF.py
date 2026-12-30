@@ -35,7 +35,14 @@ Design decisions
       receives. Until 2026-12-30 every account was read like the holder's own.
     - Where an entry mentions a second amount, the transcription lists both in one
       cell ("522, 295"). With FOLIO_COLUMNS the amount booked in the columns of the
-      folio is taken; without a single match the amount is reported and left out.
+      folio is taken; without a single match the amount is reported and left out. The
+      columns of the folio also give an amount the BK_MONEY columns lack, or hold one
+      column too far to the left or right, and tell which of two currencies is booked
+      where the transcription adds the other. Any other difference is reported and
+      stays as transcribed.
+    - Tobacco was a means of payment and counted by weight. Its pounds stand in the
+      column of the money, so a figure marked as tobacco (WEIGHT_MARKER), or pounds
+      alone in an account of tobacco (WEIGHT_ACCOUNTS), is reported and left out.
     - A row without debit or credit takes the direction from its wording, "To" or
       "By", if the side of the folio (FOLIO_COLUMNS) agrees.
     - Literal escaping (quotes in entries and labels) is kept as in the 2022
@@ -103,6 +110,9 @@ _FORMULA = re.compile(r"^\$BaseUnit\s*/\s*(\d+(?:\.\d+)?)$")
 _FRACTION = re.compile(r"(?:(\d+)\s+)?(\d+)\s*/\s*(\d+)")
 _DECIMAL = re.compile(r"\d+(?:\.\d*)?|\.\d+")
 _SEVERAL = re.compile(r"\d, \d")
+# Fractions that a spreadsheet turned into dates, "1/2" into "01.Feb". The transcription of
+# Washington's ledgers resolves the same cells of the folio as 0,5, 0,25 and 0,75.
+_DATED_FRACTIONS = {"01.Feb": 0.5, "01.Apr": 0.25, "03.Apr": 0.75}
 _VULGAR = str.maketrans({"¼": " 1/4", "½": " 1/2", "¾": " 3/4"})
 _FOUR_DIGITS = re.compile(r"\d{4}")
 # Fragments the script mints itself inside <PID>#: transactions, totals, their
@@ -137,6 +147,8 @@ class Config:
     # Positions of the columns that repeat the folio: its side and its amounts.
     folio_side: int | None = None
     folio_money: tuple[int, ...] = ()
+    weight_marker: str | None = None
+    weight_accounts: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -284,6 +296,8 @@ def load_config(path: Path, overrides: argparse.Namespace | None = None) -> Conf
         holder_accounts=frozenset(data.get("HOLDER_ACCOUNTS") or ()),
         folio_side=folio.get("side"),
         folio_money=tuple(folio.get("money") or ()),
+        weight_marker=data.get("WEIGHT_MARKER") or None,
+        weight_accounts=frozenset(data.get("WEIGHT_ACCOUNTS") or ()),
     )
 
 
@@ -321,6 +335,8 @@ def read_table(path: Path) -> Table:
 def parse_quantity(raw: str) -> float | None:
     """Parse an amount; a comma is a decimal separator, "1 1/2" a vulgar fraction."""
     text = raw.strip()
+    if text in _DATED_FRACTIONS:
+        return _DATED_FRACTIONS[text]
     fraction = _FRACTION.fullmatch(text)
     if fraction:
         whole, numerator, denominator = fraction.groups()
@@ -331,22 +347,78 @@ def parse_quantity(raw: str) -> float | None:
     return float(text) if _DECIMAL.fullmatch(text) else None
 
 
+def folio_amounts(folio: list[str]) -> list[float] | None:
+    """Read the amount in the columns of the folio, None where they are empty or unreadable."""
+    amounts: list[float] = []
+    for cell in folio:
+        text = " ".join(cell.translate(_VULGAR).split())
+        # a currency before the amount, as in "Currency 820", "Virga Cy. 209" or "£593"
+        text = re.sub(r"^.*?(?=\.?\d)", "", text, count=1)
+        value = parse_quantity(text) if text else 0.0
+        if value is None:
+            return None
+        amounts.append(value)
+    return amounts if any(cell.strip() for cell in folio) else None
+
+
+def amount_from_folio(
+    money: list[str], folio: list[str], currencies: tuple[Currency, ...]
+) -> list[float] | None:
+    """Give the folio's amount where the money cells are empty, one column aside or doubled.
+
+    Doubled means that they add the same amount in the other currency, pounds to dollars.
+    """
+    booked = folio_amounts(folio)
+    if booked is None or not any(booked):
+        return None
+    given = [parse_quantity(cell) if cell.strip() else 0.0 for cell in money]
+    if not any(cell.strip() for cell in money):
+        return booked
+    for left, right in ((given, booked), (booked, given)):
+        if right[0] == 0 and left[-1] == 0 and left[:-1] == right[1:]:
+            return booked
+    units: dict[str, list[int]] = defaultdict(list)
+    for n, currency in enumerate(currencies[: len(money)]):
+        units[currency.converts_to or currency.unit].append(n)
+    added = [
+        ns for ns in units.values() if [given[n] for n in ns] != [booked[n] for n in ns]
+    ]
+    if added and not any(booked[n] for ns in added for n in ns):
+        return booked
+    return None
+
+
+def is_weight(
+    money: list[str], folio: list[str], entry: str, agent: str | None, config: Config
+) -> bool:
+    """Tell whether the pounds of a row are a weight, which shillings and pence rule out."""
+    marker = config.weight_marker
+    if not marker:
+        return False
+    if any(marker in cell.lower() for cell in [*money, *folio]):
+        return True
+    given = [parse_quantity(c) if c.strip() else 0.0 for c in money]
+    amount = given if any(c.strip() for c in money) else folio_amounts(folio)
+    if amount is None or not amount[0] or any(amount[1:]):
+        return False
+    if agent in config.weight_accounts:
+        return True
+    weights = re.findall(
+        rf"(\d[\d,]*)[. ]*(?:\[pounds {marker}\]|pounds (?:of )?{marker})",
+        entry,
+        re.IGNORECASE,
+    )
+    return amount[0] in {float(w.replace(",", "")) for w in weights}
+
+
 def booked_amounts(listed: list[str], folio: list[str]) -> list[str] | None:
     """Pick from cells with several amounts the one that stands in the columns of the folio.
 
     `listed` holds one cell per unit, a cell without a list counts for every amount.
     None means that the folio is empty, unreadable or matches no or several amounts.
     """
-    booked: list[float] = []
-    for cell in folio:
-        text = " ".join(cell.translate(_VULGAR).split())
-        # a currency before the amount, as in "Currency 820" or "£593"
-        text = re.sub(r"^[^\d.]+", "", text) if re.search(r"\d", text) else text
-        value = parse_quantity(text) if text else 0.0
-        if value is None:
-            return None
-        booked.append(value)
-    if not any(cell.strip() for cell in folio):
+    booked = folio_amounts(folio)
+    if booked is None:
         return None
     split = [cell.split(", ") for cell in listed]
     amounts = {
@@ -632,15 +704,34 @@ def build_graph(config: Config, table: Table, report: Report) -> Graph:
             continue
         amounts: list[tuple[Currency, float]] = []
         money_cells = [_cell(cells, column) for column in cols.money]
-        if config.folio_money and any(_SEVERAL.search(c or "") for c in money_cells):
-            booked = booked_amounts(
-                [c or "" for c in money_cells],
-                [_cell(cells, column) or "" for column in config.folio_money],
-            )
+        texts = [c or "" for c in money_cells]
+        folio = [_cell(cells, column) or "" for column in config.folio_money]
+        if folio and any(_SEVERAL.search(text) for text in texts):
+            booked = booked_amounts(texts, folio)
             if booked is None:
-                listed = " / ".join(c or "" for c in money_cells)
-                report.error("several_amounts", row, line, "bk_money", listed)
+                report.error(
+                    "several_amounts", row, line, "bk_money", " / ".join(texts)
+                )
             money_cells = [c or None for c in booked or [""] * len(money_cells)]
+        elif is_weight(texts, folio, entry or "", _cell(cells, cols.agent), config):
+            report.error(
+                "weight_not_money", row, line, "bk_money", texts[0] or folio[0]
+            )
+            money_cells = [None] * len(money_cells)
+        elif folio and (amount := amount_from_folio(texts, folio, config.currencies)):
+            report.counts["amount from the folio"] += 1
+            money_cells = [str(value) if value else None for value in amount]
+        elif (booked_there := folio_amounts(folio)) is not None and booked_there != [
+            parse_quantity(text) if text.strip() else 0.0 for text in texts
+        ]:
+            # Kept, because the folio column can be mistyped just as well.
+            report.error(
+                "differs_from_folio",
+                row,
+                line,
+                "bk_money",
+                f"{' / '.join(texts)} (folio {' / '.join(folio)})",
+            )
         for n, column in enumerate(cols.money):
             raw = money_cells[n]
             if raw is None:

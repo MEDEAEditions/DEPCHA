@@ -142,6 +142,71 @@ def test_booked_amount_of_a_cell_with_several(
 
 
 @pytest.mark.parametrize(
+    ("money", "folio", "expected"),
+    [
+        # Ledger A, T126: only the folio has the price
+        (["", "", ""], ["70", "0", "0"], [70, 0, 0]),
+        # Ledger A, T718 and T3245: one column too far left and right
+        (["7", "6", ""], ["", "7", "6"], [0, 7, 6]),
+        (["", "4", "17", "6"], ["4", "17", "6", ""], [4, 17, 6, 0]),
+        # Ledger A, T3805 and T710: equal, and another figure, which stays
+        (["52", "4", "0,5"], ["52", "4", "01.Feb"], None),
+        (["255", "6", "3"], ["225", "6", "3"], None),
+        # Ledger A, T4128: a folio with units alone gives nothing
+        (["", "", ""], ["£", "s", "d"], None),
+        # Ledger C, T542 and T101: the same amount in pounds and dollars, one of them booked
+        (
+            ["372", "16", "10", "1242", "80"],
+            ["", "", "", "$1242", "80"],
+            [0, 0, 0, 1242, 80],
+        ),
+        (["36", "", "", "120", ""], ["36", "", "", "", ""], [36, 0, 0, 0, 0]),
+        # Ledger B, T3237: a currency before the amount
+        (["209", "0", "2"], ["Virga Cy. 209", "0", "2"], None),
+    ],
+)
+def test_amount_from_the_folio(
+    money: list[str], folio: list[str], expected: list[float] | None
+) -> None:
+    config = csvToRDF.load_config(HERE / "gwfp" / "csvToRDF_config__Ledger_C.json")
+    given = csvToRDF.amount_from_folio(money, folio, config.currencies)
+    assert given == expected
+
+
+@pytest.mark.parametrize(
+    ("money", "folio", "entry", "agent", "expected"),
+    [
+        # Ledger A, T12151, T11343, T4208 and T11947: marked in entry, folio, by the account
+        (
+            ["140", "0", "0"],
+            [""] * 3,
+            "7 pounds Tobacco 140 [pounds tobacco]",
+            "S",
+            True,
+        ),
+        (["9005", "", ""], ["9005 [pounds tobacco]", "", ""], "[Total]", None, True),
+        ([""] * 3, ["620", "", ""], "To 1 Transfer Note", "Tobacco", True),
+        (["1079", "", ""], [""] * 3, "By 1 Hogshead", "Tobacco", True),
+        # Ledger A, T2919 and T3190: money beside or for a weight
+        (["12", "9", "2"], ["12", "9", "2"], "To  4000 [pounds tobacco]", "N", False),
+        (
+            ["2", "2", "10"],
+            ["2", "2", "10"],
+            "By 252 pounds Tobacco @ 17/",
+            None,
+            False,
+        ),
+        (["70", "", ""], [""] * 3, "To a Negro named Fortune", None, False),
+    ],
+)
+def test_weight_of_tobacco_is_no_money(
+    money: list[str], folio: list[str], entry: str, agent: str | None, expected: bool
+) -> None:
+    config = csvToRDF.load_config(HERE / "gwfp" / "csvToRDF_config__Ledger_A.json")
+    assert csvToRDF.is_weight(money, folio, entry, agent, config) is expected
+
+
+@pytest.mark.parametrize(
     ("entry", "side", "expected"),
     [
         ("To Cash per receipt", "Left", "debit"),
@@ -215,7 +280,10 @@ def test_parse_when_keeps_source_precision(raw: str, expected: str | None) -> No
         ("3,5", 3.5),
         ("167. 5", 167.5),
         ("1 1/2", 1.5),
-        ("01.Feb", None),
+        # Ledger A, T3805: the folio has 01.Feb where the transcription gives 0,5
+        ("01.Feb", 0.5),
+        ("03.Apr", 0.75),
+        ("05.Mai", None),
         ("$4605", None),
         ("7.75, 4.25", None),
     ],
