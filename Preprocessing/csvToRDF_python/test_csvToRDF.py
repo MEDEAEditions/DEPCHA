@@ -305,5 +305,17 @@ def test_agent_fragment_keeps_names_apart(name: str, fragment: str) -> None:
     assert csvToRDF.agent_fragment(name) == fragment
 
 
+def test_ledger_a_keeps_the_exchange_booked_under_tobacco() -> None:
+    config = csvToRDF.load_config(HERE / "gwfp" / "csvToRDF_config__Ledger_A.json")
+    # T11965 and T11966 stand in the cash account, 160 + 36 = 196 pounds
+    assert config.money_rows == {"11965", "11966"}
+    table = csvToRDF.read_table(config.csv_path)
+    graph = csvToRDF.build_graph(config, table, csvToRDF.Report("Ledger A"))
+    for name, amount in (("T11965M0", 36.0), ("To11966M0", 196.0)):
+        money = next(s for s in set(graph.subjects()) if str(s).endswith("#" + name))
+        assert float(graph.value(money, BK.quantity)) == amount
+    assert not [s for s in graph.subjects() if str(s).endswith("#T10926M0")]
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))

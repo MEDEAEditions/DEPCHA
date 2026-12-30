@@ -149,6 +149,7 @@ class Config:
     folio_money: tuple[int, ...] = ()
     weight_marker: str | None = None
     weight_accounts: frozenset[str] = frozenset()
+    money_rows: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -298,6 +299,7 @@ def load_config(path: Path, overrides: argparse.Namespace | None = None) -> Conf
         folio_money=tuple(folio.get("money") or ()),
         weight_marker=data.get("WEIGHT_MARKER") or None,
         weight_accounts=frozenset(data.get("WEIGHT_ACCOUNTS") or ()),
+        money_rows=frozenset(str(row) for row in data.get("MONEY_ROWS") or ()),
     )
 
 
@@ -713,7 +715,9 @@ def build_graph(config: Config, table: Table, report: Report) -> Graph:
                     "several_amounts", row, line, "bk_money", " / ".join(texts)
                 )
             money_cells = [c or None for c in booked or [""] * len(money_cells)]
-        elif is_weight(texts, folio, entry or "", _cell(cells, cols.agent), config):
+        elif str(row) not in config.money_rows and is_weight(
+            texts, folio, entry or "", _cell(cells, cols.agent), config
+        ):
             report.error(
                 "weight_not_money", row, line, "bk_money", texts[0] or folio[0]
             )
