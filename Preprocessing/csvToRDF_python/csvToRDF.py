@@ -114,6 +114,9 @@ _SEVERAL = re.compile(r"\d, \d")
 # Washington's ledgers resolves the same cells of the folio as 0,5, 0,25 and 0,75.
 _DATED_FRACTIONS = {"01.Feb": 0.5, "01.Apr": 0.25, "03.Apr": 0.75}
 _VULGAR = str.maketrans({"¼": " 1/4", "½": " 1/2", "¾": " 3/4"})
+# In the columns of the folio the mark “ stands for nothing, and s. or d. can follow the figure.
+_FOLIO_NOTHING = re.compile(r"[“”\"]|£")
+_FOLIO_UNIT = re.compile(r"\s*[sd]\.?$", re.IGNORECASE)
 _FOUR_DIGITS = re.compile(r"\d{4}")
 # Fragments the script mints itself inside <PID>#: transactions, totals, their
 # transfers and amounts, the dataset node and the yearly aggregations.
@@ -354,6 +357,7 @@ def folio_amounts(folio: list[str]) -> list[float] | None:
     amounts: list[float] = []
     for cell in folio:
         text = " ".join(cell.translate(_VULGAR).split())
+        text = "" if _FOLIO_NOTHING.fullmatch(text) else _FOLIO_UNIT.sub("", text)
         # a currency before the amount, as in "Currency 820", "Virga Cy. 209" or "£593"
         text = re.sub(r"^.*?(?=\.?\d)", "", text, count=1)
         value = parse_quantity(text) if text else 0.0

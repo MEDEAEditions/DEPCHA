@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True  # keep __pycache__ out of the data repository
 
-import csvToRDF
+import csvToRDF  # noqa: E402
 
 CONFIG = HERE / "gwfp" / "csvToRDF_config__Ledger_minimal.json"
 EXPECTED = HERE / "test_expected_Ledger_minimal.nt"
@@ -130,8 +130,10 @@ def test_aggregations_follow_transfers_to_and_from_holder(
             ["19", "13", "7.75"],
         ),
         (["820, 200", "0, 0", "0, 0"], ["Currency 820", "", ""], ["820", "0", "0"]),
-        # Ledger A, T5373 and T11349: a folio without readable amounts decides nothing
-        (["3, 3", "15, 0", "0, 0"], ["3", "S.", "d."], None),
+        # Ledger A, T5373 and T13320: units without or after a figure
+        (["3, 3", "15, 0", "0, 0"], ["3", "S.", "d."], ["3", "0", "0"]),
+        (["1, 885", "0, 13", "5, 5"], ["885", "13s", "5d"], ["885", "13", "5"]),
+        # Ledger A, T11349: a folio without amounts decides nothing
         (["926, 52", "", ""], ["", "", ""], None),
     ],
 )
@@ -163,6 +165,12 @@ def test_booked_amount_of_a_cell_with_several(
         (["36", "", "", "120", ""], ["36", "", "", "", ""], [36, 0, 0, 0, 0]),
         # Ledger B, T3237: a currency before the amount
         (["209", "0", "2"], ["Virga Cy. 209", "0", "2"], None),
+        # Ledger C, T324, T826 and T187: a mark where a column has nothing
+        (["900", "0", "0", "3000", "0"], ["900", "“", "“", "", ""], [900, 0, 0, 0, 0]),
+        (["50", "5", "0", "134", "0"], ["", "", "", "134", "“"], [0, 0, 0, 134, 0]),
+        (["", "", ""], ["150", "“", "“"], [150, 0, 0]),
+        # Ledger A, T10020: the units after the figures
+        (["", "", ""], ["741", "8s.", "7 1/2d."], [741, 8, 7.5]),
     ],
 )
 def test_amount_from_the_folio(
@@ -315,6 +323,10 @@ def test_ledger_a_keeps_the_exchange_booked_under_tobacco() -> None:
         money = next(s for s in set(graph.subjects()) if str(s).endswith("#" + name))
         assert float(graph.value(money, BK.quantity)) == amount
     assert not [s for s in graph.subjects() if str(s).endswith("#T10926M0")]
+    # T4664: 730 pounds of tobacco and 351 pounds 18 shillings 1 penny of money, which are
+    # the sum of the money alone on folio 49
+    money = next(s for s in set(graph.subjects()) if str(s).endswith("#T4664M0"))
+    assert float(graph.value(money, BK.quantity)) == 351
 
 
 if __name__ == "__main__":
