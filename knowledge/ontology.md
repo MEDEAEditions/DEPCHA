@@ -24,7 +24,7 @@ DEPCHA describes the content of an account book as transactions that consist of 
 | Path under `Ontology/` | Content |
 |---|---|
 | `bookkeeping-ontolgy/version_1.2/depcha-ontology.xml` | Bookkeeping Ontology 1.2, in force and frozen |
-| `bookkeeping-ontolgy/version_1.3/` | draft of version 1.3 with class tree, modelling examples and OWL file |
+| `bookkeeping-ontolgy/version_1.3/` | draft of version 1.3 with class tree, modelling examples and the OWL draft `bookkeeping-1.3.draft.ttl` |
 | `bookkeeping-ontolgy/version_1.1/` | former version, kept for reference |
 | `depcha-ontology/depcha-ontology.xml` | dataset statistics and yearly sums of the website |
 | `historicalunits-ontology/historicalunits-ontology.xml` | historical units, currencies and conversions |

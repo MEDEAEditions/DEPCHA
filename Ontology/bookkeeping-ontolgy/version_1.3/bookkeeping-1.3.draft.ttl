@@ -1,0 +1,455 @@
+# Bookkeeping Ontology 1.3, DRAFT. No published data use it, version 1.2 is in force.
+#
+# Derived from the class tree (Bookkeeping Ontology.txt) and the modelling examples
+# (depcha-modelling-examples.ttl) in this folder, from the terms of version 1.2 and from the
+# modelling principles in knowledge/tei-rdf-mapping.md of the presentation layer.
+#
+# Origin of the terms
+# - A term without a remark comes from the class tree, the examples or version 1.2.
+# - skos:editorialNote "proposal" marks what this draft adds or decides, because the tree and
+#   the examples leave it open. These points wait for a decision before a release.
+#
+# All versions share the term namespace bk:. The last section lists the terms of 1.2 that
+# 1.3 no longer uses.
+
+@prefix bk:      <https://gams.uni-graz.at/o:depcha.bookkeeping#> .
+@prefix huc:     <https://gams.uni-graz.at/o:depcha.huc-ontology#> .
+@prefix depcha:  <https://gams.uni-graz.at/o:depcha.ontology#> .
+@prefix crm:     <http://www.cidoc-crm.org/cidoc-crm/> .
+@prefix prov:    <http://www.w3.org/ns/prov#> .
+@prefix skos:    <http://www.w3.org/2004/02/skos/core#> .
+@prefix owl:     <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:     <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:     <http://www.w3.org/2001/XMLSchema#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+
+<https://gams.uni-graz.at/o:depcha.bookkeeping> a owl:Ontology ;
+    owl:versionIRI <https://gams.uni-graz.at/o:depcha.bookkeeping-1.3> ;
+    owl:priorVersion <https://gams.uni-graz.at/o:depcha.bookkeeping-1.2> ;
+    owl:versionInfo "Version 1.3, draft" ;
+    rdfs:label "Bookkeeping-Ontologie"@de , "Bookkeeping Ontology"@en ;
+    dcterms:title "Bookkeeping Ontology for Historical Accounts"@en ;
+    dcterms:description "Conceptual model of the transactions recorded in historical accounts, based on the REA model and aligned with CIDOC CRM."@en ;
+    dcterms:license <https://creativecommons.org/licenses/by/4.0/> .
+
+# Transactions and transfers
+
+bk:Transaction a owl:Class ;
+    rdfs:label "Transaktion"@de , "Transaction"@en ;
+    rdfs:comment "A discrete, time-bound economic event involving the exchange of value between parties, characterized by specific terms and conditions."@en ;
+    rdfs:subClassOf crm:E7_Activity .
+
+bk:Transfer a owl:Class ;
+    rdfs:label "Transfer"@de , "Transfer"@en ;
+    rdfs:comment "The fundamental unit within a transaction, representing the directional movement of assets or value from one economic agent to another."@en ;
+    rdfs:subClassOf crm:E7_Activity .
+
+bk:TotalTransaction a owl:Class ;
+    rdfs:label "Gesamtsumme"@de , "Total"@en ;
+    rdfs:comment "A total that the source states for a time frame, an account or another context."@en ;
+    rdfs:subClassOf crm:E89_Propositional_Object ;
+    owl:disjointWith bk:Transaction ;
+    skos:editorialNote "proposal: no longer a subclass of bk:Transaction. A total is a statement of the source about transactions. As a transaction it would be counted a second time, and version 1.2 placed it under E28 and E7 at once, two branches of CIDOC CRM without common instances."@en .
+
+bk:SubtotalTransaction a owl:Class ;
+    rdfs:label "Zwischensumme"@de , "Subtotal"@en ;
+    rdfs:comment "An intermediate total that the source states and carries into a total."@en ;
+    rdfs:subClassOf crm:E89_Propositional_Object ;
+    owl:disjointWith bk:Transaction ;
+    skos:editorialNote "proposal: the only class for subtotals. Version 1.2 also emitted bk:SubTotalTransaction."@en .
+
+bk:entry a owl:DatatypeProperty ;
+    rdfs:label "Eintrag"@de , "entry"@en ;
+    rdfs:comment "The text of the transaction or total in the historical source, unescaped and with normalised white space."@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( bk:Transaction bk:TotalTransaction bk:SubtotalTransaction ) ] ;
+    rdfs:range xsd:string ;
+    rdfs:subPropertyOf crm:P3_has_note .
+
+bk:status a owl:DatatypeProperty ;
+    rdfs:label "Status"@de , "status"@en ;
+    rdfs:comment "The state of the transaction as the source marks it, for example completed or pending, in the words of the source."@en ;
+    rdfs:domain bk:Transaction ; rdfs:range xsd:string .
+
+bk:consistsOf a owl:ObjectProperty ;
+    rdfs:label "besteht aus"@de , "consists of"@en ;
+    rdfs:comment "Connects a transaction to its component transfers."@en ;
+    rdfs:domain bk:Transaction ; rdfs:range bk:Transfer ;
+    rdfs:subPropertyOf crm:P9_consists_of .
+
+bk:recordedIn a owl:ObjectProperty ;
+    rdfs:label "verbucht in"@de , "recorded in"@en ;
+    rdfs:comment "Links a transaction to the account where it is recorded."@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( bk:Transaction bk:TotalTransaction bk:SubtotalTransaction ) ] ;
+    rdfs:range bk:Account ;
+    skos:editorialNote "proposal: also for totals, which belong to an account in the same way."@en .
+
+bk:comprises a owl:ObjectProperty ;
+    rdfs:label "umfasst"@de , "comprises"@en ;
+    rdfs:comment "Connects a total or subtotal with the monetary amounts it states."@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( bk:TotalTransaction bk:SubtotalTransaction ) ] ;
+    rdfs:range bk:Money .
+
+bk:addUp a owl:ObjectProperty ;
+    rdfs:label "summiert zu"@de , "adds up to"@en ;
+    rdfs:comment "Connects a transaction with the total in the source that its amount is added up to."@en ;
+    rdfs:domain bk:Transaction ;
+    rdfs:range [ a owl:Class ; owl:unionOf ( bk:TotalTransaction bk:SubtotalTransaction ) ] .
+
+bk:statedAmount a owl:ObjectProperty ;
+    rdfs:label "nennt Betrag"@de , "stated amount"@en ;
+    rdfs:comment "An amount the entry states without transferring it, such as the figure in a sum column beside the entry. The TEI marks it with bk:amount."@en ;
+    rdfs:domain bk:Transaction ; rdfs:range bk:Money ;
+    skos:editorialNote "proposal: mapping of the token bk:amount."@en .
+
+bk:bookingSide a owl:ObjectProperty ;
+    rdfs:label "Buchungsseite"@de , "booking side"@en ;
+    rdfs:comment "The side of the account on which the source books a transaction, a transfer or a total."@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( bk:Transaction bk:Transfer bk:TotalTransaction bk:SubtotalTransaction ) ] ;
+    rdfs:range bk:BookingSide ;
+    skos:editorialNote "proposal: replaces bk:debit and bk:credit, whose value in 1.2 was the class bk:Booking."@en .
+
+bk:BookingSide a owl:Class ;
+    rdfs:label "Buchungsseite"@de , "Booking side"@en ;
+    rdfs:comment "Debit or credit."@en ;
+    rdfs:subClassOf crm:E55_Type ;
+    owl:oneOf ( bk:DebitSide bk:CreditSide ) ;
+    skos:editorialNote "proposal"@en .
+
+bk:DebitSide a bk:BookingSide , owl:NamedIndividual ;
+    rdfs:label "Soll"@de , "debit"@en .
+
+bk:CreditSide a bk:BookingSide , owl:NamedIndividual ;
+    rdfs:label "Haben"@de , "credit"@en .
+
+# Economic agents
+
+bk:EconomicAgent a owl:Class ;
+    rdfs:label "Wirtschaftssubjekt"@de , "Economic Agent"@en ;
+    rdfs:comment "Individuals, groups, or entities that participate in economic activities by acting as senders or recipients in transfers."@en ;
+    rdfs:subClassOf crm:E39_Actor .
+
+bk:Individual a owl:Class ;
+    rdfs:label "Individuum"@de , "Individual"@en ;
+    rdfs:comment "An individual actor in a transaction."@en ;
+    rdfs:subClassOf bk:EconomicAgent , crm:E21_Person .
+
+bk:Group a owl:Class ;
+    rdfs:label "Gruppe"@de , "Group"@en ;
+    rdfs:comment "A group of agents involved together in a transaction."@en ;
+    rdfs:subClassOf bk:EconomicAgent , crm:E74_Group .
+
+bk:Organisation a owl:Class ;
+    rdfs:label "Organisation"@de , "Organisation"@en ;
+    rdfs:comment "An organisation acting in a transaction."@en ;
+    rdfs:subClassOf bk:EconomicAgent , crm:E74_Group .
+
+bk:from a owl:ObjectProperty ;
+    rdfs:label "von"@de , "from"@en ;
+    rdfs:comment "The economic agent that gives what is transferred."@en ;
+    rdfs:domain bk:Transfer ; rdfs:range bk:EconomicAgent ;
+    rdfs:subPropertyOf crm:P11_had_participant .
+
+bk:to a owl:ObjectProperty ;
+    rdfs:label "an"@de , "to"@en ;
+    rdfs:comment "The economic agent that receives what is transferred."@en ;
+    rdfs:domain bk:Transfer ; rdfs:range bk:EconomicAgent ;
+    rdfs:subPropertyOf crm:P11_had_participant .
+
+bk:by a owl:ObjectProperty ;
+    rdfs:label "durch"@de , "by"@en ;
+    rdfs:comment "An economic agent that carries out the transfer for the giver or the receiver. The TEI marks it with bk:by or bk:agent."@en ;
+    rdfs:domain bk:Transfer ; rdfs:range bk:EconomicAgent ;
+    rdfs:subPropertyOf crm:P14_carried_out_by ;
+    skos:editorialNote "proposal: the range is bk:EconomicAgent instead of the class bk:Agent of 1.2, because the same person appears as an agent in one transfer and as a party in another, and the role lies in the property."@en .
+
+# Accounts
+
+bk:Account a owl:Class ;
+    rdfs:label "Konto"@de , "Account"@en ;
+    rdfs:comment "Financial records that categorize and track transactions related to specific types of economic activities."@en ;
+    rdfs:subClassOf crm:E72_Legal_Object .
+
+bk:accountName a owl:DatatypeProperty ;
+    rdfs:label "Kontoname"@de , "account name"@en ;
+    rdfs:comment "The name of the account, for example Wine Tax Account."@en ;
+    rdfs:domain bk:Account ;
+    rdfs:range [ a rdfs:Datatype ; owl:unionOf ( xsd:string rdf:langString ) ] .
+
+bk:accountType a owl:ObjectProperty ;
+    rdfs:label "Kontoart"@de , "account type"@en ;
+    rdfs:comment "The type of account, for example tax revenue or expenditure."@en ;
+    rdfs:domain bk:Account ; rdfs:range bk:AccountType ;
+    skos:editorialNote "proposal: a resource as value. The class tree lists the property among the attributes and names no value list."@en .
+
+bk:AccountType a owl:Class ;
+    rdfs:label "Kontoart"@de , "Account type"@en ;
+    rdfs:subClassOf crm:E55_Type ;
+    skos:editorialNote "proposal"@en .
+
+bk:RevenueAccount a bk:AccountType , owl:NamedIndividual ;
+    rdfs:label "Einnahmenkonto"@de , "revenue account"@en ;
+    skos:editorialNote "proposal"@en .
+
+bk:ExpenditureAccount a bk:AccountType , owl:NamedIndividual ;
+    rdfs:label "Ausgabenkonto"@de , "expenditure account"@en ;
+    skos:editorialNote "proposal"@en .
+
+bk:associatedAgent a owl:ObjectProperty ;
+    rdfs:label "zugehöriges Wirtschaftssubjekt"@de , "associated agent"@en ;
+    rdfs:comment "Links the account to the economic agent responsible for it."@en ;
+    rdfs:domain bk:Account ; rdfs:range bk:EconomicAgent .
+
+bk:subAccountOf a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:label "Unterkonto von"@de , "sub-account of"@en ;
+    rdfs:comment "Places an account below another one in the order of the book."@en ;
+    rdfs:domain bk:Account ; rdfs:range bk:Account ;
+    skos:editorialNote "proposal: replaces skos:broader and skos:narrower of 1.2, where an account was a SKOS concept."@en .
+
+# Transferables
+
+bk:Transferable a owl:Class ;
+    rdfs:label "Übertragbares"@de , "Transferable"@en ;
+    rdfs:comment "Assets, values, or rights that are legally recognized and quantifiable, serving as the objects of transfer within transactions."@en ;
+    rdfs:subClassOf crm:E72_Legal_Object .
+
+bk:TangibleAsset a owl:Class ;
+    rdfs:label "Materielles Gut"@de , "Tangible Asset"@en ;
+    rdfs:comment "Physical items with economic value that can be owned, controlled, and transferred."@en ;
+    rdfs:subClassOf bk:Transferable .
+
+bk:IntangibleAsset a owl:Class ;
+    rdfs:label "Immaterielles Gut"@de , "Intangible Asset"@en ;
+    rdfs:comment "Non-physical items that hold economic value, such as rights and financial instruments."@en ;
+    rdfs:subClassOf bk:Transferable .
+
+bk:FinancialInstrument a owl:Class ;
+    rdfs:label "Finanzinstrument"@de , "Financial Instrument"@en ;
+    rdfs:comment "An intangible asset such as a stock or a bond."@en ;
+    rdfs:subClassOf bk:IntangibleAsset .
+
+bk:Right a owl:Class ;
+    rdfs:label "Recht"@de , "Legal Right"@en ;
+    rdfs:comment "A right that is transferred, for example a right of use."@en ;
+    rdfs:subClassOf bk:IntangibleAsset , crm:E30_Right .
+
+bk:Commodity a owl:Class ;
+    rdfs:label "Ware"@de , "Commodity"@en ;
+    rdfs:comment "A physical good that is transferred, for example wheat or iron."@en ;
+    rdfs:subClassOf bk:TangibleAsset .
+
+bk:Service a owl:Class ;
+    rdfs:label "Dienstleistung"@de , "Service Output"@en ;
+    rdfs:comment "Intangible results or value derived from the performance of services and labor, providing utility consumed at the point of delivery or immediately after task completion."@en ;
+    rdfs:subClassOf bk:Transferable ;
+    skos:editorialNote "proposal: the class tree calls the category service outputs and the examples use bk:Service, so both are one class. It is no longer an E7 Activity, because the result of the work is transferred and not the work."@en .
+
+bk:Money a owl:Class ;
+    rdfs:label "Geldbetrag"@de , "Monetary Value"@en ;
+    rdfs:comment "An amount of money in one currency or unit of account."@en ;
+    rdfs:subClassOf bk:Transferable , crm:E97_Monetary_Amount ;
+    skos:editorialNote "proposal: directly under bk:Transferable. The class tree lists physical currency under tangible assets, but an entry usually states an amount and leaves open whether coins changed hands or a debt was booked."@en .
+
+bk:Tax a owl:Class ;
+    rdfs:label "Abgabe"@de , "Tax"@en ;
+    rdfs:comment "Financial charge or other levy upon a taxpayer by a government or functional equivalent. Stated in addition to the class of what is paid, so a tax in kind is also a bk:Commodity."@en ;
+    rdfs:subClassOf bk:Transferable ;
+    skos:editorialNote "proposal: beside bk:Money instead of below it, following the tutorial, which combines bk:tax with money, commodity, service and right."@en .
+
+bk:TransferPayment a owl:Class ;
+    rdfs:label "Transferleistung"@de , "Government Transfer"@en ;
+    rdfs:comment "A redistribution of income and wealth by means of the government making a payment, without goods or services being received in return. Stated in addition to the class of what is paid."@en ;
+    rdfs:subClassOf bk:Transferable .
+
+bk:transfers a owl:ObjectProperty ;
+    rdfs:label "überträgt"@de , "transfers"@en ;
+    rdfs:comment "Links the transfer to what is moved."@en ;
+    rdfs:domain bk:Transfer ; rdfs:range bk:Transferable ;
+    rdfs:subPropertyOf crm:P12_occurred_in_the_presence_of .
+
+bk:quantity a owl:DatatypeProperty ;
+    rdfs:label "Menge"@de , "quantity"@en ;
+    rdfs:comment "The amount of what is transferred or priced, as the TEI normalises it. Where the source states no amount, there is no quantity."@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( bk:Transferable bk:Price ) ] ;
+    rdfs:range xsd:decimal .
+
+bk:unit a owl:ObjectProperty ;
+    rdfs:label "Einheit"@de , "unit"@en ;
+    rdfs:comment "The unit of measurement or currency of the quantity. Always a resource."@en ;
+    rdfs:range huc:Unit ;
+    skos:editorialNote "proposal: units are described only by the ontology of historical units, and bk:Unit with its subclasses is given up. P91 has unit is no longer a superproperty, because it would make every commodity a dimension."@en .
+
+bk:classified a owl:ObjectProperty ;
+    rdfs:label "klassifiziert als"@de , "classified as"@en ;
+    rdfs:comment "Assigns what is transferred to a concept, for example wheat."@en ;
+    rdfs:domain bk:Transferable ; rdfs:range skos:Concept ;
+    rdfs:subPropertyOf crm:P2_has_type .
+
+bk:hasPrice a owl:ObjectProperty ;
+    rdfs:label "hat Preis"@de , "has price"@en ;
+    rdfs:comment "Connects what is transferred with a price that the source mentions. The TEI marks it with bk:price."@en ;
+    rdfs:domain bk:Transferable ; rdfs:range bk:Price .
+
+bk:Price a owl:Class ;
+    rdfs:label "Preis"@de , "Price"@en ;
+    rdfs:comment "A price indication in the historical source. It is not itself transferred."@en ;
+    rdfs:subClassOf crm:E97_Monetary_Amount .
+
+# Date and place
+
+bk:Date a owl:Class ;
+    rdfs:label "Datum"@de , "Date"@en ;
+    rdfs:comment "A point in time or a period that is related to a transaction or a total, in the precision of the source."@en ;
+    rdfs:subClassOf crm:E52_Time-Span .
+
+bk:when a owl:ObjectProperty ;
+    rdfs:label "wann"@de , "when"@en ;
+    rdfs:comment "Relates a transaction or a total to its date. An entry that states several dates has several."@en ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( bk:Transaction bk:TotalTransaction bk:SubtotalTransaction ) ] ;
+    rdfs:range bk:Date .
+
+bk:pointInTime a owl:DatatypeProperty ;
+    rdfs:label "Zeitpunkt"@de , "point in time"@en ;
+    rdfs:domain bk:Date ; rdfs:range bk:calendarValue .
+
+bk:starts a owl:DatatypeProperty ;
+    rdfs:label "beginnt"@de , "starts"@en ;
+    rdfs:domain bk:Date ; rdfs:range bk:calendarValue .
+
+bk:ends a owl:DatatypeProperty ;
+    rdfs:label "endet"@de , "ends"@en ;
+    rdfs:domain bk:Date ; rdfs:range bk:calendarValue .
+
+bk:calendarValue a rdfs:Datatype ;
+    rdfs:label "Kalenderangabe"@de , "calendar value"@en ;
+    rdfs:comment "A day, a month or a year, whichever the source gives. A lower precision is not padded to a day."@en ;
+    owl:equivalentClass [ a rdfs:Datatype ; owl:unionOf ( xsd:date xsd:gYearMonth xsd:gYear ) ] ;
+    skos:editorialNote "proposal"@en .
+
+bk:Place a owl:Class ;
+    rdfs:label "Ort"@de , "Place"@en ;
+    rdfs:comment "A place related to a transaction."@en ;
+    rdfs:subClassOf crm:E53_Place .
+
+bk:where a owl:ObjectProperty ;
+    rdfs:label "wo"@de , "where"@en ;
+    rdfs:comment "Relates a transaction to a place."@en ;
+    rdfs:domain bk:Transaction ; rdfs:range bk:Place ;
+    rdfs:subPropertyOf crm:P7_took_place_at .
+
+# Evidence and derivation. The principles for 1.3 require that every transaction, transfer
+# and entity links to its TEI element and that inferred statements are marked with their rule.
+
+bk:sourceElement a owl:ObjectProperty ;
+    rdfs:label "TEI-Element"@de , "source element"@en ;
+    rdfs:comment "The TEI element that states this resource, as a fragment of the TEI datastream, #id for an element with an identifier and otherwise #element(/1/2/3) after the XPointer element() scheme."@en ;
+    rdfs:subPropertyOf prov:wasDerivedFrom ;
+    skos:editorialNote "proposal"@en .
+
+bk:derivation a owl:ObjectProperty ;
+    rdfs:label "Herleitung"@de , "derivation"@en ;
+    rdfs:comment "Points to a note that one statement about this resource was inferred by a rule and is not made by the source at this place."@en ;
+    rdfs:range bk:Derivation ;
+    skos:editorialNote "proposal"@en .
+
+bk:Derivation a owl:Class ;
+    rdfs:label "Herleitung"@de , "Derivation"@en ;
+    rdfs:comment "Names the property of the inferred statement and the rule or rules applied."@en ;
+    skos:editorialNote "proposal"@en .
+
+bk:derivedProperty a owl:ObjectProperty ;
+    rdfs:label "hergeleitete Eigenschaft"@de , "derived property"@en ;
+    rdfs:domain bk:Derivation ; rdfs:range rdf:Property ;
+    skos:editorialNote "proposal"@en .
+
+bk:byRule a owl:ObjectProperty ;
+    rdfs:label "nach Regel"@de , "by rule"@en ;
+    rdfs:domain bk:Derivation ; rdfs:range bk:DerivationRule ;
+    skos:editorialNote "proposal"@en .
+
+bk:DerivationRule a owl:Class ;
+    rdfs:label "Herleitungsregel"@de , "Derivation rule"@en ;
+    skos:editorialNote "proposal"@en .
+
+bk:RuleEnclosingElement a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "from the enclosing element"@en ;
+    rdfs:comment "The value stands on an element that contains the entry, for example the table of an account."@en .
+
+bk:RuleHeading a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "from the heading"@en ;
+    rdfs:comment "The value stands in the heading or the element before the entry."@en .
+
+bk:RulePrecedingDate a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "from the preceding date"@en ;
+    rdfs:comment "The entry has no date and takes the last date written before it."@en .
+
+bk:RuleTotalledEntries a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "from the entries that are added up"@en ;
+    rdfs:comment "A total without a date takes the last date of the entries in its container, and the entries of a container add up to its only total."@en .
+
+bk:RuleAccountDirection a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "from the side of the account"@en ;
+    rdfs:comment "The account the entry belongs to states whether its holder gives or receives."@en .
+
+bk:RuleHeader a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "from the header"@en ;
+    rdfs:comment "The TEI header states the value for the whole book."@en .
+
+bk:RuleAccountHolder a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "the account holder"@en ;
+    rdfs:comment "The entry names one party only, and the account holder is taken as the other."@en .
+
+bk:RuleCounterTransfer a bk:DerivationRule , owl:NamedIndividual ;
+    rdfs:label "opposite to the money"@en ;
+    rdfs:comment "The annotation gives the direction of the money, and goods, services and rights of the same entry move the other way."@en .
+
+# Terms used by 1.3 that belong to the DEPCHA ontology and the ontology of historical units
+# and are not declared there yet. They move into those files with a release.
+
+depcha:numberOfTransfers a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "number of transfers"@en .
+depcha:numberOfEconomicAgents a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "number of economic agents"@en .
+depcha:numberOfPlaces a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "number of places"@en .
+depcha:numberOfAccounts a owl:DatatypeProperty ; rdfs:range xsd:integer ; rdfs:label "number of accounts"@en .
+depcha:date a owl:DatatypeProperty ; rdfs:range xsd:gYear ; rdfs:label "year of an aggregation"@en .
+depcha:revenue a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "revenue"@en ;
+    rdfs:comment "Sum of the monetary amounts the account holder receives, in the unit of the aggregation."@en .
+depcha:expenses a owl:DatatypeProperty ; rdfs:range xsd:decimal ; rdfs:label "expenses"@en ;
+    rdfs:comment "Sum of the monetary amounts the account holder gives, in the unit of the aggregation."@en .
+depcha:notConverted a owl:ObjectProperty ; rdfs:range huc:Unit ; rdfs:label "not converted"@en ;
+    rdfs:comment "A currency whose amounts are missing from the sums, because the header gives no conversion into the main currency."@en ;
+    skos:editorialNote "proposal"@en .
+huc:atTime a owl:ObjectProperty ; rdfs:range bk:Date ; rdfs:label "at time"@en .
+huc:atPlace a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "at place"@en .
+huc:documentedBy a owl:ObjectProperty ; rdfs:label "documented by"@en .
+huc:certainty a owl:DatatypeProperty ; rdfs:range xsd:string ; rdfs:label "certainty"@en .
+huc:type a owl:ObjectProperty ; rdfs:label "type of unit"@en .
+
+# Terms of 1.2 that 1.3 does not use. They stay declared, because data under 1.2 use them.
+
+bk:SubTotalTransaction a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy bk:SubtotalTransaction .
+bk:EconomicAsset a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy bk:Transferable .
+bk:EconomicGood a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy bk:Transferable .
+bk:Agent a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy bk:EconomicAgent .
+bk:Booking a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy bk:BookingSide .
+bk:debit a owl:ObjectProperty ; owl:deprecated true ; dcterms:isReplacedBy bk:bookingSide .
+bk:credit a owl:ObjectProperty ; owl:deprecated true ; dcterms:isReplacedBy bk:bookingSide .
+bk:accountHolder a owl:ObjectProperty ; owl:deprecated true ; dcterms:isReplacedBy bk:associatedAgent .
+bk:isPartOf a owl:ObjectProperty ; owl:deprecated true ; owl:inverseOf bk:consistsOf .
+bk:Unit a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:Unit .
+bk:MonetaryUnit a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:HistoricalUnit .
+bk:UnitOfArea a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:HistoricalUnit .
+bk:UnitOfLength a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:HistoricalUnit .
+bk:UnitOfMass a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:HistoricalUnit .
+bk:UnitOfTime a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:HistoricalUnit .
+bk:UnitOfVolume a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:HistoricalUnit .
+bk:Conversion a owl:Class ; owl:deprecated true ; dcterms:isReplacedBy huc:Conversion .
+bk:convertsFrom a owl:ObjectProperty ; owl:deprecated true ; dcterms:isReplacedBy huc:convertsFrom .
+bk:convertsTo a owl:ObjectProperty ; owl:deprecated true ; dcterms:isReplacedBy huc:convertsTo .
+bk:formula a owl:DatatypeProperty ; owl:deprecated true ; dcterms:isReplacedBy huc:formula .
+
+# Open: whether scholars assign transactions to research contexts under 1.3 as well. The class
+# tree names neither term, and no published data use them.
+bk:Context a owl:Class ; rdfs:subClassOf crm:E28_Conceptual_Object ;
+    rdfs:label "Kontext"@de , "Context"@en ; skos:editorialNote "open: kept from 1.2, use not decided"@en .
+bk:assigned a owl:ObjectProperty ; rdfs:domain bk:Transaction ; rdfs:range bk:Context ;
+    rdfs:label "zugeordnet"@de , "assigned"@en ; skos:editorialNote "open: kept from 1.2, use not decided"@en .
