@@ -37,6 +37,7 @@ One JSON file per data object. The CSV path is resolved relative to the config f
 | `BK_CURRENCY.currency` | yes | list of units with `id`, `unit` and optionally `conversion` with `convertsTo` and `formula` (`$BaseUnit / <number>`). The first unit is the main currency. The n-th `BK_MONEY` column holds the unit with id `"n"`. |
 | `depcha_accountHolder_label`, `depcha_accountHolder_id` | yes | account holder, IRI `<CONTEXT>#<id>` |
 | `HOLDER_ACCOUNTS` | no | names in `BK_ECONOMIC_UNIT` that are accounts of the account holder's own money, `Cash` for the Washington ledgers |
+| `FOLIO_COLUMNS` | no | positions, counted from 0, of the columns that repeat the folio, `side` with `Left` or `Right` and `money` with one column per currency id. They decide where a `BK_MONEY` cell lists several amounts (`522, 295`) and where `BK_DEBIT_CREDIT` is empty. |
 | `TOTAL_MARKER` | no | text in `BK_ENTRY` that marks a total row, `[Total]` for the Washington ledgers |
 | `SKIP_ENTRY_MARKERS` | no | texts in `BK_ENTRY` that mark rows which are not transactions, such as carry-overs |
 | `DEPCHA_DATASET_DC_METADATA` | no | `title`, `creator`, `date`, `contributor`, `language`, `source`, `subject` as Dublin Core statements of the dataset. When present, the project-level relation, publisher and rights statements are added. |
@@ -49,7 +50,7 @@ Header names are normalised to lower case, spaces become underscores and bracket
 - `BK_ENTRY` makes each non-empty row a `bk:Transaction` (`<PID>#T<row>`, the row counted from 0 after the header) or, with the total marker, a `bk:TotalTransaction` (`<PID>#To<row>`). Rows without entry or with a skip marker are skipped and counted.
 - `BK_ID` replaces the row number in the IRI (`<PID>#T<id>`). Rows with the same id form one transaction.
 - `BK_WHEN` becomes `bk:when` at the precision the text gives, `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. A date without an explicit four-digit year is reported and left out.
-- `BK_MONEY` columns, in order, become `bk:Money` with `bk:quantity` and `bk:unit` inside one `bk:Transfer` (`<IRI>TM`). A comma is read as decimal separator, `1 1/2` as a fraction.
+- `BK_MONEY` columns, in order, become `bk:Money` with `bk:quantity` and `bk:unit` inside one `bk:Transfer` (`<IRI>TM`). A comma is read as decimal separator, `1 1/2` as a fraction. Several amounts in one cell, separated by a comma and a space, need `FOLIO_COLUMNS`, which tell the booked one. Without a match the row is reported and has no amount.
 - `BK_DEBIT_CREDIT` containing "debit" or "credit" becomes `bk:debit` or `bk:credit`. With `BK_ECONOMIC_UNIT`, a debit is a transfer from the account holder to the named agent and a credit the reverse, because the debit side of an account lists what the account receives. In an account named in `HOLDER_ACCOUNTS` the holder receives the debit and gives the credit.
 - `BK_ECONOMIC_UNIT` names the counterparty. Each distinct name becomes a `bk:EconomicAgent` with IRI `<PID>#<name without spaces, commas, brackets and characters not allowed in IRIs>`.
 - `BK_WHAT` columns with `BK_QUANTITY` become `bk:Measurable` with `bk:what` and `bk:quantity`, used by mvdb.

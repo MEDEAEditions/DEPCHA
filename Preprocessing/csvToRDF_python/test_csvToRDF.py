@@ -118,6 +118,44 @@ def test_aggregations_follow_transfers_to_and_from_holder(
             assert stated == pytest.approx(sums.get((year, side), 0.0)), (year, side)
 
 
+@pytest.mark.parametrize(
+    ("listed", "folio", "expected"),
+    [
+        # Ledger A, T10719: three amounts, the last is the booked one
+        (["28, 18, 30", "13, 18, 4", "8, 11, 1"], ["30", "4", "1"], ["30", "4", "1"]),
+        # Ledger A, T4098 and T10821: fractions, and a currency before the amount
+        (
+            ["19, 57", "13, 14", "7.75, 4.25"],
+            ["19", "13", "7 3/4"],
+            ["19", "13", "7.75"],
+        ),
+        (["820, 200", "0, 0", "0, 0"], ["Currency 820", "", ""], ["820", "0", "0"]),
+        # Ledger A, T5373 and T11349: a folio without readable amounts decides nothing
+        (["3, 3", "15, 0", "0, 0"], ["3", "S.", "d."], None),
+        (["926, 52", "", ""], ["", "", ""], None),
+    ],
+)
+def test_booked_amount_of_a_cell_with_several(
+    listed: list[str], folio: list[str], expected: list[str] | None
+) -> None:
+    assert csvToRDF.booked_amounts(listed, folio) == expected
+
+
+@pytest.mark.parametrize(
+    ("entry", "side", "expected"),
+    [
+        ("To Cash per receipt", "Left", "debit"),
+        ("By knitting a pair of yarn Gloves", "Right", "credit"),
+        ("To Cash", "Right", None),
+        ("Lots in Coxburgh", "Left", None),
+    ],
+)
+def test_direction_from_wording_and_side(
+    entry: str, side: str, expected: str | None
+) -> None:
+    assert csvToRDF._worded_direction(entry, side) == expected
+
+
 def test_direction_depends_on_the_kind_of_account(tmp_path: Path) -> None:
     """Three rows of Washington's ledgers: money lent, money paid from and into the cash account."""
     (tmp_path / "t.csv").write_text(

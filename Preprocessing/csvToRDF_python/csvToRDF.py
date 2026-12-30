@@ -33,6 +33,11 @@ Design decisions
       a person or a good that is value the account holder gives, in an account of the
       holder's own money (HOLDER_ACCOUNTS, "Cash" for Washington) value the holder
       receives. Until 2026-12-30 every account was read like the holder's own.
+    - Where an entry mentions a second amount, the transcription lists both in one
+      cell ("522, 295"). With FOLIO_COLUMNS the amount booked in the columns of the
+      folio is taken; without a single match the amount is reported and left out.
+    - A row without debit or credit takes the direction from its wording, "To" or
+      "By", if the side of the folio (FOLIO_COLUMNS) agrees.
     - Literal escaping (quotes in entries and labels) is kept as in the 2022
       script, because removing it is an open decision for model 1.2
       (ZIMLAB depcha knowledge/specification.md, Open decisions).
@@ -97,6 +102,8 @@ _IRI_TOKEN = re.compile(r'^[^\s#<>"{}|\\^`]+$')
 _FORMULA = re.compile(r"^\$BaseUnit\s*/\s*(\d+(?:\.\d+)?)$")
 _FRACTION = re.compile(r"(?:(\d+)\s+)?(\d+)\s*/\s*(\d+)")
 _DECIMAL = re.compile(r"\d+(?:\.\d*)?|\.\d+")
+_SEVERAL = re.compile(r"\d, \d")
+_VULGAR = str.maketrans({"¼": " 1/4", "½": " 1/2", "¾": " 3/4"})
 _FOUR_DIGITS = re.compile(r"\d{4}")
 # Fragments the script mints itself inside <PID>#: transactions, totals, their
 # transfers and amounts, the dataset node and the yearly aggregations.
@@ -127,6 +134,9 @@ class Config:
     total_marker: str | None
     skip_markers: tuple[str, ...]
     holder_accounts: frozenset[str] = frozenset()
+    # Positions of the columns that repeat the folio: its side and its amounts.
+    folio_side: int | None = None
+    folio_money: tuple[int, ...] = ()
 
 
 @dataclass
@@ -247,6 +257,7 @@ def load_config(path: Path, overrides: argparse.Namespace | None = None) -> Conf
     if not base_url.endswith("/"):
         raise SystemExit(f"ERROR: {path}: base URL must end with '/': {base_url}")
     metadata = data.get("DEPCHA_DATASET_DC_METADATA") or {}
+    folio = data.get("FOLIO_COLUMNS") or {}
     return Config(
         source=path,
         csv_path=csv_path,
@@ -271,6 +282,8 @@ def load_config(path: Path, overrides: argparse.Namespace | None = None) -> Conf
         total_marker=data.get("TOTAL_MARKER") or None,
         skip_markers=tuple(data.get("SKIP_ENTRY_MARKERS") or ()),
         holder_accounts=frozenset(data.get("HOLDER_ACCOUNTS") or ()),
+        folio_side=folio.get("side"),
+        folio_money=tuple(folio.get("money") or ()),
     )
 
 
@@ -316,6 +329,39 @@ def parse_quantity(raw: str) -> float | None:
         return int(whole or 0) + int(numerator) / int(denominator)
     text = text.replace(" ", "").replace(",", ".")
     return float(text) if _DECIMAL.fullmatch(text) else None
+
+
+def booked_amounts(listed: list[str], folio: list[str]) -> list[str] | None:
+    """Pick from cells with several amounts the one that stands in the columns of the folio.
+
+    `listed` holds one cell per unit, a cell without a list counts for every amount.
+    None means that the folio is empty, unreadable or matches no or several amounts.
+    """
+    booked: list[float] = []
+    for cell in folio:
+        text = " ".join(cell.translate(_VULGAR).split())
+        # a currency before the amount, as in "Currency 820" or "£593"
+        text = re.sub(r"^[^\d.]+", "", text) if re.search(r"\d", text) else text
+        value = parse_quantity(text) if text else 0.0
+        if value is None:
+            return None
+        booked.append(value)
+    if not any(cell.strip() for cell in folio):
+        return None
+    split = [cell.split(", ") for cell in listed]
+    amounts = {
+        tuple(
+            parts[n] if n < len(parts) else parts[0] if len(parts) == 1 else ""
+            for parts in split
+        )
+        for n in range(max(map(len, split)))
+    }
+    matching = [
+        amount
+        for amount in amounts
+        if [parse_quantity(part) if part.strip() else 0.0 for part in amount] == booked
+    ]
+    return list(matching[0]) if len(matching) == 1 else None
 
 
 def parse_when(raw: str) -> str | None:
@@ -367,6 +413,14 @@ def _direction(raw: str | None) -> str | None:
     if re.search("credit", raw, re.IGNORECASE):
         return "credit"
     return None
+
+
+def _worded_direction(entry: str | None, side: str | None) -> str | None:
+    """Direction of a row whose column is empty, if its wording and its folio side agree."""
+    first = (entry or "").split(maxsplit=1)[:1]
+    return {("To", "Left"): "debit", ("By", "Right"): "credit"}.get(
+        (first[0] if first else "", side or "")
+    )
 
 
 # Graph construction
@@ -577,8 +631,18 @@ def build_graph(config: Config, table: Table, report: Report) -> Graph:
         if not cols.money:
             continue
         amounts: list[tuple[Currency, float]] = []
+        money_cells = [_cell(cells, column) for column in cols.money]
+        if config.folio_money and any(_SEVERAL.search(c or "") for c in money_cells):
+            booked = booked_amounts(
+                [c or "" for c in money_cells],
+                [_cell(cells, column) or "" for column in config.folio_money],
+            )
+            if booked is None:
+                listed = " / ".join(c or "" for c in money_cells)
+                report.error("several_amounts", row, line, "bk_money", listed)
+            money_cells = [c or None for c in booked or [""] * len(money_cells)]
         for n, column in enumerate(cols.money):
-            raw = _cell(cells, column)
+            raw = money_cells[n]
             if raw is None:
                 continue
             value = parse_quantity(raw)
@@ -599,6 +663,8 @@ def build_graph(config: Config, table: Table, report: Report) -> Graph:
             g.add((transfer, BK.debit, Literal(raw_direction)))
         elif direction == "credit":
             g.add((transfer, BK.credit, Literal(raw_direction)))
+        elif raw_direction is None and config.folio_side is not None:
+            direction = _worded_direction(entry, _cell(cells, config.folio_side))
         agent_name = _cell(cells, cols.agent)
         agent = agents.get(agent_name) if agent_name is not None else None
         # A debit is received by the account, a credit given by it. The holder's own
