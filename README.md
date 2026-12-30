@@ -15,8 +15,9 @@ Source data of DEPCHA, the Digital Edition Publishing Cooperative for Historical
 | `Ontology/` | Bookkeeping Ontology, DEPCHA ontology and historical units |
 | `Preprocessing/` | scripts that turn other sources into TEI or RDF, among them the CSV workflow in `csvToRDF_python/` |
 | `digital-edition/` | work in progress on the Basel city accounts, with its own README |
+| `TORDF/` | older copies of the stylesheets, not in use. The stylesheets in force are in the presentation layer |
 
-Folders named `archive`, `raw` or `preprocessing` inside a collection keep earlier working states. They are not published, and their annotation may follow older conventions.
+Folders named `archive`, `raw` or `preprocessing` inside a collection keep earlier working states. They are not published, and their annotation may follow older conventions. Some files are stored several times, and the folders `InfoVis/SPARQL_Query` and `Literature/Papers` exist a second time in another case, so a clone on Windows or macOS shows one folder for both.
 
 ## Knowledge
 
@@ -30,8 +31,8 @@ The stylesheets that turn the TEI into web pages and RDF, the local checks and t
 
 - Correct errors in the TEI, never in the RDF derived from it.
 - Run the TEI check before committing a file under `Collections/<Collection>/TEI/`, see [Workflows](knowledge/workflows.md#checks).
-- Avoid paths that differ only in case, because they collide on Windows and macOS.
-- Leave out lock files, thumbnails and copies of files. Earlier states are in the Git history.
+- Avoid new paths that differ only in case from an existing one, because they collide on Windows and macOS.
+- Leave lock files and thumbnails out of a commit. Earlier states of a file are in the Git history, so a copy is not needed.
 
 ## Licence
 
